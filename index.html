@@ -202,11 +202,32 @@ function pintar(){
     return '<div class="line"><span>' + esc(l.concepto) + '</span><span class="d">' + esc(l.detalle) + '</span></div>'; }).join('');
   $('total').textContent = mxn(p.total);
   $('anticipo').textContent = mxn(p.anticipo);
-  if (p.pdfPresupuesto) { $('pdf-link').href = p.pdfPresupuesto; $('pdf-link').classList.remove('hidden'); }
+  if (p.pdfPresupuesto) { $('pdf-link').href = '#'; $('pdf-link').onclick = verPresupuesto; $('pdf-link').classList.remove('hidden'); }
   $('terminos').innerHTML = DATA.terminos.map(function(t, i){
     return '<label class="term"><input type="checkbox" data-k="' + t.k + '" onchange="chkTerms()"><div><div class="tt">' + (i+1) + '. ' + esc(t.t) +
       '</div><div class="tp">' + esc(t.p) + '</div></div></label>'; }).join('');
   $('flow').classList.remove('hidden');
+}
+
+// El PDF ya no es público en Drive: lo entrega el sistema de firmas sólo con la liga vigente.
+function verPresupuesto(ev){
+  ev.preventDefault();
+  var el = $('pdf-link'); if (el.dataset.ocupado) return;
+  var txt = el.textContent; el.dataset.ocupado = '1'; el.textContent = 'Abriendo su presupuesto…';
+  var w = window.open('', '_blank');   // antes de esperar, para que el navegador no la bloquee
+  if (w) { try { w.document.write('<p style="font:16px sans-serif;padding:24px;color:#6B6059">Abriendo su presupuesto…</p>'); } catch(e){} }
+  var fin = function(m){ delete el.dataset.ocupado; el.textContent = m || txt; if (m) setTimeout(function(){ el.textContent = txt; }, 6000); };
+  fetch(API + '?action=pdf&t=' + TOKEN, {redirect:'follow'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d.ok) throw new Error(d.error);
+      var bin = atob(d.pdfBase64), u = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([u],{type:'application/pdf'}));
+      if (w) w.location = url; else location.href = url;
+      fin();
+    })
+    .catch(function(){ if (w) w.close(); fin('No se pudo abrir. Toque aquí para intentar de nuevo.'); });
 }
 
 function ir(n){
